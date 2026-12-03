@@ -1,5 +1,5 @@
 from hashlib import md5
-from random import choices, randint
+from random import choices
 from string import ascii_lowercase, ascii_uppercase, digits
 
 from config.auth_config import AuthConfig
@@ -22,8 +22,3 @@ def generate_session_token(userid: str) -> str:
 
     return digest.hexdigest()
 
-
-def get_random_anonymous_userid() -> str:
-    anon_user_number = randint(0, AuthConfig.instance().total_anonymous_users)
-
-    return "%s00000-0000-0000-0000-000000000000" % ("%03d" % anon_user_number)

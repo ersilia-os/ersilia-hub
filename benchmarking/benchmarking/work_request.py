@@ -1,35 +1,86 @@
 from base64 import b64encode
 from json import dumps
+from os import environ
 from os.path import exists
 from sys import argv, exc_info
 from time import sleep, time
-from uuid import uuid4
 from requests import get, post
 
 #API_BASE_URL = "https://hub.ersilia.io"
 API_BASE_URL = "http://localhost:8080"
 REQUEST_TIMEOUT = 900  # 15 minutes, in seconds
 
-def get_auth_header(session_id: str):
-    print("Starting anonymous session...")
+USERNAME_ENV = "ERSILIA_HUB_USERNAME"
+PASSWORD_ENV = "ERSILIA_HUB_PASSWORD"
+SESSION_REFRESH_INTERVAL = 120  # user sessions expire after 5 minutes, refresh every 2
 
-    try:
-        response = post(f"{API_BASE_URL}/api/auth/anonymous-login/{session_id}")
 
-        if response.status_code != 200:
+class HubSession:
+    """Logs in with an Ersilia Hub account and keeps the session alive."""
+
+    def __init__(self):
+        self._auth_header = None
+        self._refreshed_at = 0.0
+
+    def _set_session(self, session):
+        self._auth_header = (
+            "ErsiliaUser " + b64encode(dumps(session).encode()).decode()
+        )
+        self._refreshed_at = time()
+
+    def login(self):
+        username = environ.get(USERNAME_ENV)
+        password = environ.get(PASSWORD_ENV)
+
+        if not username or not password:
             raise Exception(
-                f"HTTP:{response.status_code} - {response.content.decode()}"
+                f"Set the {USERNAME_ENV} and {PASSWORD_ENV} environment variables "
+                "to the credentials of an Ersilia Hub account"
             )
 
-        return (
-            "ErsiliaAnonymous "
-            + b64encode(dumps(response.json()["session"]).encode()).decode()
-        )
-    except:
-        raise Exception(f"Failed to start anonymous session: [{repr(exc_info())}]")
+        print("Logging in...")
+
+        try:
+            response = post(
+                f"{API_BASE_URL}/api/auth/login",
+                json={
+                    "encoding": b64encode(f"{username}:{password}".encode()).decode(),
+                    "auth_type": "ErsiliaUser",
+                },
+            )
+
+            if response.status_code != 200:
+                raise Exception(
+                    f"HTTP:{response.status_code} - {response.content.decode()}"
+                )
+
+            self._set_session(response.json()["session"])
+        except:
+            raise Exception(f"Failed to login: [{repr(exc_info())}]")
+
+    def auth_header(self) -> str:
+        if self._auth_header is None:
+            self.login()
+        elif time() - self._refreshed_at > SESSION_REFRESH_INTERVAL:
+            try:
+                response = post(
+                    f"{API_BASE_URL}/api/auth/session/refresh",
+                    headers={"Authorization": self._auth_header},
+                )
+
+                if response.status_code != 200:
+                    raise Exception(
+                        f"HTTP:{response.status_code} - {response.content.decode()}"
+                    )
+
+                self._set_session(response.json())
+            except:
+                raise Exception(f"Failed to refresh session: [{repr(exc_info())}]")
+
+        return self._auth_header
 
 
-def submit_work_request(auth_header: str, model_id: str, smiles: list[str]) -> str:
+def submit_work_request(session: HubSession, model_id: str, smiles: list[str]) -> str:
     print("Submitting job...")
 
     try:
@@ -39,7 +90,7 @@ def submit_work_request(auth_header: str, model_id: str, smiles: list[str]) -> s
                 "model_id": model_id,
                 "request_payload": {"entries": smiles},
             },
-            headers={"Authorization": auth_header},
+            headers={"Authorization": session.auth_header()},
         )
 
         if response.status_code != 200:
@@ -52,7 +103,7 @@ def submit_work_request(auth_header: str, model_id: str, smiles: list[str]) -> s
         raise Exception(f"Failed to submit job: [{repr(exc_info())}]")
 
 
-def wait_for_result(auth_header: str, request_id: str) -> None:
+def wait_for_result(session: HubSession, request_id: str) -> None:
     print("Waiting for result...")
 
     start_time = time()
@@ -65,7 +116,7 @@ def wait_for_result(auth_header: str, request_id: str) -> None:
             response = get(
                 f"{API_BASE_URL}/api/work-requests/{request_id}",
                 params={"include_result": True, "csv_result": True},
-                headers={"Authorization": auth_header},
+                headers={"Authorization": session.auth_header()},
             )
 
             if response.status_code != 200:
@@ -105,10 +156,9 @@ def submit_job(model_id: str, input_file_path: str) -> tuple[bool, str | None, s
     _request_id: str | None = None
 
     try:
-        session_id = str(uuid4())
-        auth_header = get_auth_header(session_id)
-        _request_id = submit_work_request(auth_header, model_id, _smiles)
-        wait_for_result(auth_header, _request_id)
+        session = HubSession()
+        _request_id = submit_work_request(session, model_id, _smiles)
+        wait_for_result(session, _request_id)
 
         # TODO: add timings, eventually - we can use stats in backend for now
         return True, _request_id, "Completed"

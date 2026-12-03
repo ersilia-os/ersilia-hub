@@ -120,7 +120,8 @@ class UserSelectFilteredQuery(DAOQuery):
         if self.email_prefix is not None:
             custom_filters.append(f"Email LIKE '{self.email_prefix}%'")
 
-        # filter for IGNORING anonymous users
+        # filter for IGNORING anonymous users (guest login was removed, but the
+        # placeholder users from migration V1_3 still exist in the database)
         custom_filters.append(
             "NOT (Id LIKE '%00000-0000-0000-0000-000000000000' AND Username LIKE 'anonymous%')"
         )

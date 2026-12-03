@@ -7,7 +7,6 @@ from controllers.work_request import WorkRequestController
 from fastapi import APIRouter, HTTPException, Query, Request
 from library.api_utils import api_handler
 from library.fastapi_root import FastAPIRoot
-from objects.api import AuthType
 from objects.rbac import Permission
 from objects.work_request import (
     TrackingData,
@@ -71,10 +70,6 @@ def create_request(
 
     valid, reason = WorkRequestController.instance().validate_request(new_work_request)
 
-    if auth_details.auth_type != AuthType.ErsiliaUser:
-        # cannot cache inputs if not a registered user
-        new_work_request.request_payload.cache_opt_in = False
-
     if not valid:
         raise HTTPException(status_code=400, detail=reason)
 
@@ -109,7 +104,6 @@ def update_request(
 
     persisted_request = WorkRequestController.instance().update_request(
         update_work_request,
-        enforce_same_session_id=auth_details.auth_type == AuthType.ErsiliaAnonymous,
         enforce_same_server_id=False,
     )
 
@@ -136,9 +130,6 @@ def load_requests(
 
     if not is_admin:
         filters_dict["user_id"] = auth_details.user_session.userid
-
-    if auth_details.auth_type == AuthType.ErsiliaAnonymous:
-        filters_dict["session_id"] = auth_details.user_session.session_id
 
     requests = WorkRequestController.instance().get_requests(**filters_dict)
 
@@ -168,9 +159,6 @@ def load_workrequest(
 
     if not is_admin:
         filters_dict["user_id"] = auth_details.user_session.userid
-
-    if auth_details.auth_type == AuthType.ErsiliaAnonymous:
-        filters_dict["session_id"] = auth_details.user_session.session_id
 
     requests = WorkRequestController.instance().get_requests(**filters_dict)
 

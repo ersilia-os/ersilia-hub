@@ -47,6 +47,23 @@ def load_models(
     }
 
 
+# Public (no auth): used by the Airtable "Deployment: Online" sync workflow.
+# Must be registered before "/{model_id}".
+@router.get("/online")
+def load_online_model_ids(
+    api_request: Request,
+):
+    auth_details, tracking_details = api_handler(api_request, requires_auth=False)
+
+    return {
+        "items": sorted(
+            model.id
+            for model in ModelController.instance().get_models()
+            if model.enabled
+        )
+    }
+
+
 @router.get("/{model_id}")
 def load_model(
     model_id: str,

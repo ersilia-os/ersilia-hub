@@ -5,10 +5,7 @@ import { NotificationsComponent } from './notifications/notifications.component'
 import { AuthService, hasPermission } from '../services/auth.service';
 import { LoginComponent } from './login/login.component';
 import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
-import { AppPermissions, AuthType, EmptyPermissions } from '../objects/auth';
-import { Clipboard } from '@angular/cdk/clipboard';
-import { NotificationsService, Notification } from './notifications/notifications.service';
+import { AppPermissions, EmptyPermissions } from '../objects/auth';
 import { MenuComponent } from './menu/menu.component';
 import { User } from '../objects/user';
 import { MatDialog } from '@angular/material/dialog';
@@ -20,7 +17,7 @@ import { UserInfoPopupComponent } from './user/info-popup/info-popup.component';
   imports: [
     RouterOutlet, RequestsListComponent,
     NotificationsComponent, LoginComponent,
-    MatIconModule, MatMenuModule, MenuComponent],
+    MatIconModule, MenuComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss'
 })
@@ -28,8 +25,6 @@ export class AppComponent implements OnInit {
   title = 'ersilia-hub';
 
   private authService = inject(AuthService);
-  private clipboard = inject(Clipboard);
-  private notificationsService = inject(NotificationsService);
   readonly dialog = inject(MatDialog);
 
   sessionDetails: Signal<SessionDetails>;
@@ -41,9 +36,7 @@ export class AppComponent implements OnInit {
   constructor() {
     this.sessionDetails = this.authService.computeUserSessionSignal(session => {
       return {
-        authed: session != null,
-        sessionId: session == null ? undefined : session.session_id,
-        authType: session == null ? undefined : session.auth_type
+        authed: session != null
       };
     })
     this.user = this.authService.getUserSignal();
@@ -62,22 +55,6 @@ export class AppComponent implements OnInit {
     this.authService.init();
   }
 
-  logout() {
-    this.authService.logout().subscribe();
-  }
-
-  copyAnonSessionId() {
-    if (this.sessionDetails == null || !this.sessionDetails().authed || this.sessionDetails().authType !== 'ErsiliaAnonymous') {
-      return;
-    }
-
-    if (this.clipboard.copy(this.sessionDetails().sessionId!)) {
-      this.notificationsService.pushNotification(Notification('SUCCESS', 'Session Id Copied'))
-    } else {
-      this.notificationsService.pushNotification(Notification('WARN', 'Failed to copy Session Id'))
-    }
-  }
-
   toggleMenu() {
     this.menuExpanded = !this.menuExpanded;
   }
@@ -94,6 +71,4 @@ export class AppComponent implements OnInit {
 
 interface SessionDetails {
   authed: boolean;
-  sessionId: string | undefined;
-  authType: AuthType | undefined;
 }

@@ -21,7 +21,7 @@ export interface UserSignUp {
   password: string;
 }
 
-export type AuthType = 'ErsiliaAnonymous' | 'ErsiliaUser';
+export type AuthType = 'ErsiliaUser';
 
 // login
 export interface EncodedAuth {

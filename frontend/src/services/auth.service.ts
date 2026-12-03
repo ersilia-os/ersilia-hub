@@ -32,7 +32,6 @@ export class AuthService {
   private permissions: WritableSignal<Permission[]> = signal([]);
   private authType: WritableSignal<AuthType | undefined> = signal(undefined);
   private hasSession: WritableSignal<boolean> = signal(false);
-  private lastAnonSessionId: WritableSignal<string | undefined> = signal(undefined);
 
   private loginRedirectUrl: WritableSignal<string | undefined> = signal(undefined);
 
@@ -48,10 +47,6 @@ export class AuthService {
     timer(10000, this.SESSION_REFRESH_DELAY + 10000).subscribe(_ => {
       this.validateLocalSession();
     });
-  }
-
-  getLastAnonSessionId(): Signal<string | undefined> {
-    return computed(() => this.lastAnonSessionId());
   }
 
   getUserSignal(): Signal<User | undefined> {
@@ -151,15 +146,15 @@ export class AuthService {
     localStorage.removeItem("permissions");
     this.permissions.set([]);
 
+    localStorage.removeItem("authType");
+    this.authType.set(undefined);
+
     this.hasSession.set(false);
   }
 
   private updateCache() {
-    let sessionCached = false;
-
     if (this.userSession != null && this.userSession() != null) {
       localStorage.setItem("session", btoa(JSON.stringify(this.userSession())));
-      sessionCached = true;
     }
 
     if (this.user != null && this.user() != null) {
@@ -172,15 +167,12 @@ export class AuthService {
 
     if (this.authType != null && this.authType() != null) {
       localStorage.setItem("authType", this.authType()!);
-
-      if (this.authType() === 'ErsiliaAnonymous' && sessionCached) {
-        localStorage.setItem("lastAnonSessionId", this.userSession()!.session_id);
-      }
     }
   }
 
   private loadFromCache() {
-    this.lastAnonSessionId.set(localStorage.getItem("lastAnonSessionId") ?? undefined);
+    // guest login was removed: drop the leftover guest session id from older versions
+    localStorage.removeItem("lastAnonSessionId");
 
     const session = localStorage.getItem("session");
 
@@ -199,7 +191,15 @@ export class AuthService {
     }
 
     const authType = localStorage.getItem("authType");
-    this.authType.set(authType as AuthType | undefined);
+
+    if (authType !== 'ErsiliaUser') {
+      // e.g. a cached guest (ErsiliaAnonymous) session from before guest login was removed
+      this.clearSession();
+
+      return;
+    }
+
+    this.authType.set(authType);
 
     const permissions = localStorage.getItem("permissions");
 
@@ -251,9 +251,9 @@ export class AuthService {
           this.user.set(mapUserFromApi(response.user));
           this.userSession.set(mapUserSessionFromApi(response.session));
           this.permissions.set(response.permissions);
+          this.authType.set(response.session.auth_type);
           this.updateCache();
           this.hasSession.set(true);
-          this.authType.set(response.session.auth_type);
 
           if (this.loginRedirectUrl() != null) {
             this.router.navigateByUrl(this.loginRedirectUrl()!).then(_ => {
@@ -276,25 +276,6 @@ export class AuthService {
           this.clearSession();
 
           return true;
-        }),
-        catchError((error: HttpErrorResponse) => {
-          return throwError(() => new Error(mapHttpError(error)));
-        })
-      );
-  }
-
-  anonLogin(sessionId: string): Observable<LoginResponse> {
-    return this.http.post<LoginResponse>(`${environment.apiHost}/api/auth/anonymous-login/${sessionId}`, null)
-      .pipe(
-        map(response => {
-          this.user.set(mapUserFromApi(response.user));
-          this.userSession.set(mapUserSessionFromApi(response.session));
-          this.lastAnonSessionId.set(sessionId);
-          this.updateCache();
-          this.hasSession.set(true);
-          this.authType.set(response.session.auth_type);
-
-          return response;
         }),
         catchError((error: HttpErrorResponse) => {
           return throwError(() => new Error(mapHttpError(error)));

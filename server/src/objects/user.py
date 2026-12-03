@@ -113,7 +113,6 @@ class UserSignUpModel(BaseModel):
 
 
 class AuthType(Enum):
-    ErsiliaAnonymous = "ErsiliaAnonymous"
     ErsiliaUser = "ErsiliaUser"
 
     def __eq__(self, other):

@@ -1,4 +1,3 @@
-from re import compile
 from typing import List, Tuple
 from fastapi import Request, HTTPException
 
@@ -6,8 +5,6 @@ from objects.api import AuthDetails, TrackingDetails
 
 from controllers.auth import AuthController
 from objects.rbac import Permission
-
-SESSION_ID_REGEX = compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
 def api_handler(
@@ -55,12 +52,3 @@ def api_validate_auth(auth_details: AuthDetails, requires_auth: bool = True):
             status_code=401,
             detail="Unauthenticated",
         )
-
-
-def validate_session_id(session_id: str):
-    if (
-        session_id is None
-        or len(session_id) < 36
-        or SESSION_ID_REGEX.fullmatch(session_id) is None
-    ):
-        raise HTTPException(status_code=400, detail="Invalid session id")

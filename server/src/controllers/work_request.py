@@ -7,10 +7,8 @@ from typing import Any, List, Union
 
 from config.application_config import ApplicationConfig
 from controllers.model import ModelController
-from controllers.s3_integration import S3IntegrationController
 from controllers.server import ServerController
 from controllers.work_request_worker import WorkRequestWorker
-from db.daos.shared_record import MapRecord
 from db.daos.work_request import WorkRequestDAO, WorkRequestQuery, WorkRequestRecord
 from db.daos.work_request_stats import (
     WorkRequestStatsDAO,
@@ -28,7 +26,6 @@ from python_framework.graceful_killer import GracefulKiller, KillInstance
 from python_framework.logger import ContextLogger, LogLevel
 from python_framework.thread_safe_list import ThreadSafeList
 from python_framework.time import (
-    is_date_in_range_from_now,
     now_delta,
     utc_now,
 )
@@ -41,12 +38,9 @@ class WorkRequestControllerKillInstance(KillInstance):
 
 class WorkRequestController(Thread):
     WORKER_LOADBALANCE_WAIT_TIME = 20
-    ANON_WORK_REQUEST_AUTO_CLEANUP_WAIT_TIME = 300  # check every 5 minutes
     NUM_WORKERS = 4
 
     max_work_request_input_size: int
-    anon_work_request_cleanup_age: int  # age in minutes to keep anon work requests for
-    anon_work_request_cleanup_batch_size: int
 
     _instance: "WorkRequestController" = None
 
@@ -67,14 +61,6 @@ class WorkRequestController(Thread):
         self._workers = ThreadSafeList()
         self.max_work_request_input_size = int(
             load_environment_variable("MAX_WORK_REQUEST_INPUT_SIZE", default="1000")
-        )
-        self.anon_work_request_cleanup_age = int(
-            load_environment_variable("ANON_WORK_REQUEST_CLEANUP_AGE", default="10080")
-        )
-        self.anon_work_request_cleanup_batch_size = int(
-            load_environment_variable(
-                "ANON_WORK_REQUEST_CLEANUP_BATCH_SIZE", default="1000"
-            )
         )
 
         ContextLogger.instance().create_logger_for_context(
@@ -196,28 +182,12 @@ class WorkRequestController(Thread):
     def update_request(
         self,
         work_request: WorkRequest,
-        enforce_same_session_id: bool = False,
         enforce_same_server_id: bool = True,
         expect_null_server_id: bool = False,  # for first time update
         retry_count: int = 0,
     ) -> Union[WorkRequest, None]:
         _attempts = 0
         _retry_count = 0 if retry_count <= 0 else retry_count
-
-        if enforce_same_session_id:
-            # we first load the request to ensure it belongs to the session
-            existing_work_request = self.get_requests(
-                id=work_request.id,
-                session_id=work_request.metadata.tracking_data.session_id,
-            )
-
-            if existing_work_request is None or len(existing_work_request) == 0:
-                ContextLogger.warn(
-                    self._logger_key,
-                    f"WorkRequest [{work_request.id}] with session_id [{work_request.metadata.tracking_data.session_id}] not found",
-                )
-
-                return None
 
         while _attempts <= _retry_count:
             if _attempts > 0:
@@ -461,71 +431,6 @@ class WorkRequestController(Thread):
             model_ids=list(map(lambda x: x.id, ModelController.instance().get_models()))
         )
 
-    def _cleanup_anon_work_requests(self, last_iteration_time: str | None):
-        if last_iteration_time is not None and is_date_in_range_from_now(
-            last_iteration_time,
-            f"-{WorkRequestController.ANON_WORK_REQUEST_AUTO_CLEANUP_WAIT_TIME}s",
-        ):
-            return False
-
-        deleted_work_requests: list[tuple[str, int]] = []
-
-        try:
-            ContextLogger.debug(self._logger_key, "Deleting ANON WorkRequests...")
-
-            results: list[MapRecord] = WorkRequestDAO.execute_query(
-                WorkRequestQuery.DELETE_BY_ANON_USER,
-                ApplicationConfig.instance().database_config,
-                query_kwargs={
-                    "batch_size": self.anon_work_request_cleanup_batch_size,
-                    "age": self.anon_work_request_cleanup_age,
-                },
-            )
-
-            if len(results) == 0:
-                ContextLogger.debug(
-                    self._logger_key, "All anon user work requests deleted within range"
-                )
-
-                return True
-
-            for result in results:
-                deleted_work_requests.append(
-                    (result.result["modelid"], result.result["id"])
-                )
-        except:
-            error_str = "Failed to delete ANON user WorkRequests, error = [%s]" % (
-                repr(exc_info()),
-            )
-            ContextLogger.error(self._logger_key, error_str)
-            traceback.print_exc(file=stdout)
-
-            return False
-
-        ContextLogger.info(
-            self._logger_key,
-            "Deleted [%d] ANON WorkRequests" % len(deleted_work_requests),
-        )
-
-        for work_request in deleted_work_requests:
-            try:
-                S3IntegrationController.instance().delete_request_data(
-                    work_request[0], str(work_request[1])
-                )
-            except:
-                error_str = (
-                    "Failed to delete ANON user WorkRequest S3 data for model_id = [%s], work_request = [%d], error = [%s]"
-                    % (
-                        work_request[0],
-                        work_request[1],
-                        repr(exc_info()),
-                    )
-                )
-                ContextLogger.error(self._logger_key, error_str)
-                traceback.print_exc(file=stdout)
-
-        return True
-
     def update_work_request_metadata(
         self, work_request_id: int, job_model_version: str | None = None
     ) -> WorkRequest:
@@ -563,13 +468,9 @@ class WorkRequestController(Thread):
 
         self._initialize_workers()
 
-        last_anon_cleanup_time: str | None = None
-
         while True:
             if self._wait_or_kill(WorkRequestController.WORKER_LOADBALANCE_WAIT_TIME):
                 break
-
-            iteration_time = utc_now()
 
             try:
                 self._update_worker_models()
@@ -579,18 +480,6 @@ class WorkRequestController(Thread):
                 )
                 ContextLogger.error(self._logger_key, error_str)
                 traceback.print_exc(file=stdout)
-
-            try:
-                if self._cleanup_anon_work_requests(last_anon_cleanup_time):
-                    last_anon_cleanup_time = iteration_time
-            except:
-                error_str = "Failed to delete ANON workrequests, error = [%s]" % (
-                    repr(exc_info()),
-                )
-                ContextLogger.error(self._logger_key, error_str)
-                traceback.print_exc(file=stdout)
-
-            last_iteration_time = iteration_time
 
         self._stop_workers()
 

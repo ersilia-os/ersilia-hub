@@ -1,5 +1,5 @@
 import { CommonModule } from "@angular/common";
-import { Component, inject, OnInit, Signal, signal, WritableSignal } from "@angular/core";
+import { Component, inject, signal, WritableSignal } from "@angular/core";
 import { MatButtonModule } from "@angular/material/button";
 import { MatIconModule } from "@angular/material/icon";
 import { ErsiliaLoaderComponent } from "../ersilia-loader/ersilia-loader.component";
@@ -10,53 +10,26 @@ import { FormControl, FormGroupDirective, FormsModule, NgForm, ReactiveFormsModu
 import { MatInputModule } from "@angular/material/input";
 import { ForgotPasswordRequest, User } from "../../objects/user";
 import { ErrorStateMatcher } from "@angular/material/core";
-import { generateGuid } from "../utils/random";
-import { MatTooltipModule } from "@angular/material/tooltip";
-import { Clipboard } from '@angular/cdk/clipboard';
 import { UsersService } from "../../services/users.service";
 
 @Component({
   standalone: true,
   imports: [
     MatButtonModule, CommonModule, MatIconModule, ErsiliaLoaderComponent,
-    MatFormFieldModule, MatInputModule, FormsModule, ReactiveFormsModule, MatTooltipModule
+    MatFormFieldModule, MatInputModule, FormsModule, ReactiveFormsModule
   ],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
   selector: 'login'
 })
-export class LoginComponent implements OnInit {
+export class LoginComponent {
 
   busy: WritableSignal<boolean> = signal(false);
   private authService = inject(AuthService);
   private userAdminService = inject(UsersService);
   private notificationsService = inject(NotificationsService);
-  private clipboard = inject(Clipboard);
 
-  private lastAnonSessionId: Signal<string | undefined>;
-
-  constructor() {
-    this.lastAnonSessionId = this.authService.getLastAnonSessionId();
-  }
-
-  loginFormState: 'ANON_LOGIN' | 'SIGN_UP' | 'LOGIN' | 'FORGOT_PASSWORD' = 'LOGIN';
-
-  // anon login form
-  anonSessionIdControl = new FormControl('', [Validators.required, (control) => {
-    if (!control.dirty) {
-      return null;
-    }
-
-    const value = control.getRawValue();
-
-    if (value == null || value.length < 36) {
-      return {
-        'validation': 'Invalid Session Id'
-      }
-    }
-
-    return null;
-  }]);
+  loginFormState: 'SIGN_UP' | 'LOGIN' | 'FORGOT_PASSWORD' = 'LOGIN';
 
   // login form
   private _loginUsername: string | undefined;
@@ -209,55 +182,6 @@ export class LoginComponent implements OnInit {
 
   formControlErrorStateMatcher = new MyErrorStateMatcher()
 
-  ngOnInit() {
-    if (this.lastAnonSessionId() != null) {
-      this.anonSessionIdControl.setValue(this.lastAnonSessionId()!);
-    }
-  }
-
-  // anon login functions
-  canAnonLogin() {
-    return this.anonSessionIdControl.valid
-  }
-
-  anonLogin() {
-    if (!this.canAnonLogin()) {
-      return;
-    }
-
-    this.busy.set(true);
-    this.authService.anonLogin(this.anonSessionIdControl.getRawValue()!)
-      .subscribe({
-        next: _ => {
-          this.busy.set(false);
-        },
-        error: err => {
-          this.notificationsService.pushNotification(Notification('ERROR', err));
-          this.busy.set(false);
-        }
-      });
-  }
-
-  generateAnonSessionId() {
-    if (this.busy()) {
-      return;
-    }
-
-    this.anonSessionIdControl.setValue(generateGuid());
-  }
-
-  copyAnonSessionId() {
-    if (!this.anonSessionIdControl.valid) {
-      return;
-    }
-
-    if (this.clipboard.copy(this.anonSessionIdControl.getRawValue()!)) {
-      this.notificationsService.pushNotification(Notification('SUCCESS', 'Session Id Copied'))
-    } else {
-      this.notificationsService.pushNotification(Notification('WARN', 'Failed to copy Session Id'))
-    }
-  }
-
   // login functions
   openLoginForm() {
     this.loginFormState = 'LOGIN';
@@ -288,11 +212,6 @@ export class LoginComponent implements OnInit {
   clearLogin() {
     this._loginUsername = undefined;
     this._loginPassword = undefined;
-  }
-
-  cancelLogin() {
-    this.loginFormState = 'ANON_LOGIN';
-    this.clearLogin();
   }
 
   // sign up functions
