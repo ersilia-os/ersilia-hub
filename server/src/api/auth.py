@@ -3,9 +3,9 @@ from sys import exc_info
 from controllers.auth import AuthController
 from controllers.user_admin import UserAdminController
 from fastapi import APIRouter, HTTPException, Request
-from library.api_utils import api_handler, validate_session_id
+from library.api_utils import api_handler
 from library.fastapi_root import FastAPIRoot
-from objects.api import AuthType, EncodedAuthModel, LoginResponseModel
+from objects.api import EncodedAuthModel, LoginResponseModel
 from objects.rbac import UserPermission
 from objects.user import User, UserModel, UserSession, UserSignUpModel
 from python_framework.logger import ContextLogger, LogLevel
@@ -65,39 +65,6 @@ def signup(
         raise HTTPException(500, detail="Failed to create user")
 
     return UserModel.from_object(new_user)
-
-
-@router.post("/anonymous-login/{session_id}")
-def anon_login(
-    session_id: str,
-    api_request: Request,
-):
-    auth_details, tracking_details = api_handler(api_request, requires_auth=False)
-
-    validate_session_id(session_id)
-
-    user: User = None
-    user_session: UserSession = None
-
-    try:
-        user, user_session = AuthController.instance().create_anonymous_session(
-            session_id
-        )
-    except:
-        ContextLogger.sys_log(
-            LogLevel.ERROR,
-            f"Failed to create user session for session_id [{session_id}], error = [{repr(exc_info())}]",
-        )
-        raise HTTPException(500, detail="Failed to start anonymous session")
-
-    if user_session is None or user is None:
-        raise HTTPException(500, detail="Failed to start anonymous session")
-
-    return LoginResponseModel(
-        session=user_session.to_model(),
-        user=UserModel.from_object(user),
-        permissions=[],
-    )
 
 
 @router.post("/login")
@@ -206,7 +173,6 @@ def logout(
         if AuthController.instance().clear_user_session(
             auth_details.user_session.userid,
             auth_details.user_session.session_id,
-            only_clear_token=auth_details.auth_type == AuthType.ErsiliaAnonymous,
         ):
             return {"status": "ok"}
     except:

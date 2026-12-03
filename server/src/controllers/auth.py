@@ -1,13 +1,12 @@
 import traceback
 from sys import exc_info, stdout
 from threading import Event, Thread
-from typing import List, Tuple
+from typing import List
 from uuid import uuid4
 
 import library.auth_utils as AuthUtils
 from config.application_config import ApplicationConfig
 from config.auth_config import AuthConfig
-from controllers.user_admin import UserAdminController
 from db.daos.user_auth import (
     UserAuthCheckRecord,
     UserAuthDAO,
@@ -164,27 +163,6 @@ class AuthController(Thread):
             traceback.print_exc(file=stdout)
 
             raise Exception(error)
-
-    def create_anonymous_session(self, session_id: str) -> Tuple[User, UserSession]:
-        existing_sessions = self._load_user_sessions(session_id=session_id)
-
-        new_session: UserSession = None
-        user: User = None
-
-        if len(existing_sessions) == 0:
-            userid = AuthUtils.get_random_anonymous_userid()
-            new_session = self._new_user_session(
-                userid,
-                auth_type=AuthType.ErsiliaAnonymous,
-                session_max_age_seconds=AuthConfig.instance().anonymous_session_max_age_seconds,
-                session_id=session_id,
-            )
-        else:
-            new_session = self.refresh_session(existing_sessions[0])
-
-        user = UserAdminController.instance().load_user(new_session.userid)
-
-        return user, new_session
 
     def create_user_session(self, userid: str, session_id: str = None) -> UserSession:
         ContextLogger.trace(
@@ -365,8 +343,6 @@ class AuthController(Thread):
             session.session_token = AuthUtils.generate_session_token(session.userid)
             session.session_max_age_seconds = (
                 AuthConfig.instance().user_session_max_age_seconds
-                if session.auth_type == AuthType.ErsiliaUser
-                else AuthConfig.instance().anonymous_session_max_age_seconds
             )
 
             results: List[UserSessionRecord] = UserSessionDAO.execute_update(

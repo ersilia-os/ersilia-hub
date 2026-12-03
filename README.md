@@ -58,13 +58,8 @@ Server code:
 
 
 ### User Authentication and Authorization ###
-There are two different Authentication methods in Ersilia Hub:\
-- ErsiliaUser
-- ErsiliaAnonymous
-
-The ErsiliaAnonymous auth only requires a user-generated GUID as "key" to the creating a Session.\
-Whereas the ErsiliaUser requires a full username and password to create a Session and also enables Authorization functionality.\
-Both implementations uses a Session in the back for keeping the user active.
+Ersilia Hub uses a single Authentication method, ErsiliaUser, which requires a username and password to create a Session and also enables Authorization functionality.\
+The Session keeps the user active and is refreshed while the user is logged in.
 
 Server code:
 - [API](./server/src/api/auth.py)

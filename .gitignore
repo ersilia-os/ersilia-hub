@@ -172,3 +172,8 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
+
+#terraform config
+operations/terraform/*.json
+operations/terraform/EKS_upgrade.txt
+*.tfstate*

@@ -14,63 +14,7 @@
 
 <div class="login-container">
     <div class="login-form mat-elevation-z8">
-        @if (loginFormState === 'ANON_LOGIN') {
-        <div class="welcome-section">
-            Welcome
-        </div>
-
-        <div class="login-section">
-            <div class="login">
-                <div class="text">Guest Login</div>
-                <div class="form">
-                    <div class="session-id">
-                        <mat-form-field>
-                            <mat-label>Session Id</mat-label>
-                            <input matInput required [formControl]="anonSessionIdControl"
-                                [errorStateMatcher]="formControlErrorStateMatcher" (keyup.enter)="anonLogin()">
-                            @if (anonSessionIdControl.hasError('required')) {
-                            <mat-error>Session Id is <strong>required</strong></mat-error>
-                            } @else if (anonSessionIdControl.hasError('validation')) {
-                            <mat-error>{{ anonSessionIdControl.getError('validation') }}</mat-error>
-                            }
-                        </mat-form-field>
-                    </div>
-
-                    <div class="session-id-hint">
-                        Remember to <strong>copy</strong> this id for future logins
-                    </div>
-
-                    <div class="actions">
-                        <div class="ersilia-button icon-only" #generateTooltip="matTooltip" matTooltip="Generate ID"
-                            [ngClass]="{'disabled': busy()}" (click)="generateAnonSessionId()">
-                            <mat-icon>build_circle</mat-icon>
-                        </div>
-                        <div class="ersilia-button icon-only" #copyTooltip="matTooltip" matTooltip="Copy ID"
-                            [ngClass]="{'disabled': !anonSessionIdControl.valid}" (click)="copyAnonSessionId()">
-                            <mat-icon>content_copy</mat-icon>
-                        </div>
-                        <div class="ersilia-button" [ngClass]="{'disabled': !canAnonLogin()}" (click)="anonLogin()">
-                            @if (busy()) {
-                            <ersilia-loader scale="small" [animate]="true" colour="#fffc"></ersilia-loader>
-                            } @else {
-                            <mat-icon>login</mat-icon>
-                            }
-                            Login
-                        </div>
-                    </div>
-
-                </div>
-            </div>
-
-            <div class="signup-option">
-                <div class="text">Or Login with an Account</div>
-                <div class="ersilia-button" (click)="openLoginForm()">
-                    <mat-icon>account_box</mat-icon>
-                    Account Login
-                </div>
-            </div>
-        </div>
-        } @else if (loginFormState === 'LOGIN') {
+        @if (loginFormState === 'LOGIN') {
         <div class="welcome-section">
             Welcome
         </div>
@@ -105,13 +49,6 @@
             </div>
 
             <div class="login-options">
-                <div class="anon-login option">
-                    <div class="ersilia-button" (click)="cancelLogin()">
-                        <!-- <mat-icon>domino_mask</mat-icon> -->
-                        Guest Login
-                    </div>
-                </div>
-
                 <div class="signup option">
                     <div class="ersilia-button" (click)="openSignUpForm()">
                         <mat-icon>account_box</mat-icon>

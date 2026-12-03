@@ -1,16 +1,11 @@
 from base64 import b64decode
-from enum import Enum
 from json import loads
 from typing import Any, Dict, List, Tuple, Union
 from fastapi import Request
 
-from re import compile
-
 from pydantic import BaseModel
 
 from objects.user import AuthType, UserModel, UserSession, UserSessionModel
-
-GUEST_USER_PATTERN = compile("(100|(0[0-9]{2}))00000-0000-0000-0000-000000000000")
 
 
 class TrackingDetails:
@@ -66,7 +61,7 @@ class AuthDetails:
 
         auth_type, encoded_header = auth_header.split(" ")
 
-        if auth_type == AuthType.ErsiliaAnonymous or auth_type == AuthType.ErsiliaUser:
+        if auth_type == AuthType.ErsiliaUser:
             decoded_header = b64decode(encoded_header).decode("ascii")
 
             return AuthDetails(
@@ -93,11 +88,7 @@ class EncodedAuthModel(BaseModel):
     auth_type: AuthType
 
     def decode_auth_encoding(self) -> Tuple[str, str]:
-        if self.auth_type == AuthType.ErsiliaAnonymous:
-            # anonymous auth is not encoded
-            return self.encoding, None
-
-        elif self.auth_type == AuthType.ErsiliaUser:
+        if self.auth_type == AuthType.ErsiliaUser:
             decoded_auth = b64decode(self.encoding).decode("ascii")
             username, password = decoded_auth.split(":")
 

@@ -120,19 +120,6 @@
           align-items: center;
           justify-content: flex-start;
 
-          .session-id {
-            display: flex;
-            flex-direction: row;
-            justify-content: flex-start;
-            align-items: center;
-
-            min-width: 355px;
-
-            .mat-mdc-form-field {
-              min-width: 355px;
-            }
-          }
-
           .actions {
             margin-top: 15px;
 
@@ -144,15 +131,6 @@
             width: 100%;
           }
         }
-      }
-
-      .signup-option {
-        margin-top: 25px;
-
-        display: flex;
-        flex-direction: column;
-        justify-content: flex-start;
-        align-items: center;
       }
 
       .login-options {
