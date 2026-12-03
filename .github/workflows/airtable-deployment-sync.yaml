@@ -1,0 +1,41 @@
+name: Sync Airtable deployment
+
+# Keeps the Airtable Models "Deployment" field in sync with the models enabled on the hub:
+# adds "Online" to enabled models, removes it from the rest.
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # daily, 06:00 UTC
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only print the changes, don't write to Airtable"
+        type: boolean
+        default: false
+
+concurrency:
+  group: airtable-deployment-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Sync Deployment field
+        env:
+          AIRTABLE_API_KEY: ${{ secrets.AIRTABLE_API_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python .github/scripts/sync_airtable_deployment.py
